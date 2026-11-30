@@ -742,6 +742,7 @@
           <div class="vote-recorded-note" id="vote-feedback">
             تم تسجيل حكمك في السجل. ترقّب الإشارة القادمة.
           </div>
+          <button type="button" class="logout-btn" style="margin-top:12px;" onclick="allowRechoose()">تغيير الاختيار</button>
         </div>
       </div>
 
@@ -974,7 +975,8 @@
       document.getElementById("admin-no-count").textContent = siteState.noCount;
       renderVotesLog();
 
-      const votedChoice = localStorage.getItem("voted_" + siteState.pollId);
+      const voteKey = "voted_" + siteState.pollId + "_" + (judgeName || "guest");
+      const votedChoice = judgeName ? localStorage.getItem(voteKey) : null;
       if (votedChoice && judgeName) {
         showResultsUI(votedChoice);
       } else {
@@ -1062,7 +1064,7 @@
         siteState.votesLog = logs;
 
         try {
-          localStorage.setItem("voted_" + siteState.pollId, choice);
+          localStorage.setItem("voted_" + siteState.pollId + "_" + (judgeName || "guest"), choice);
           localStorage.setItem("liveBroadcastState", JSON.stringify(siteState));
         } catch (e) {}
 
@@ -1078,6 +1080,17 @@
         isSubmittingVote = false;
         setVoteButtonsDisabled(false);
       }
+    }
+
+    function allowRechoose() {
+      try {
+        localStorage.removeItem("voted_" + siteState.pollId + "_" + (judgeName || "guest"));
+        localStorage.removeItem("voted_" + siteState.pollId);
+      } catch (e) {}
+      document.getElementById("vote-error").textContent = "";
+      document.getElementById("vote-results").classList.remove("show");
+      document.getElementById("vote-buttons").style.display = "grid";
+      setVoteButtonsDisabled(false);
     }
 
     function showResultsUI(choice) {
