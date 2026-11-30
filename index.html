@@ -232,24 +232,50 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
+      gap: 10px;
       background: var(--bg-panel);
       border: 1px solid var(--border-color);
       border-radius: 12px;
-      padding: 12px 16px;
+      padding: 10px 14px;
       margin-bottom: 18px;
       font-size: 0.9rem;
+    }
+
+    .judge-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
     }
 
     .judge-identity {
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: 6px;
       color: var(--text-muted);
     }
 
     .judge-identity strong {
       color: var(--pure-white);
       font-weight: 700;
+    }
+
+    .logout-btn {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid var(--border-color);
+      color: var(--text-muted);
+      padding: 4px 10px;
+      border-radius: 8px;
+      font-size: 0.76rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .logout-btn:hover {
+      border-color: var(--accent-red);
+      color: #ff6372;
+      background: rgba(201, 24, 43, 0.12);
     }
 
     .status-tag {
@@ -259,6 +285,7 @@
       display: flex;
       align-items: center;
       gap: 6px;
+      white-space: nowrap;
     }
 
     /* Voting Section */
@@ -316,13 +343,18 @@
       color: var(--pure-white);
     }
 
-    .vote-btn.yes:hover {
+    .vote-btn:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+
+    .vote-btn.yes:hover:not(:disabled) {
       background: var(--pure-white);
       color: var(--pure-black);
       border-color: var(--pure-white);
     }
 
-    .vote-btn.no:hover {
+    .vote-btn.no:hover:not(:disabled) {
       background: var(--accent-red);
       color: var(--pure-white);
       border-color: var(--accent-red);
@@ -447,9 +479,17 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
+      gap: 10px;
       border-bottom: 1px solid var(--border-color);
       padding-bottom: 14px;
       margin-bottom: 20px;
+    }
+
+    .admin-title-group {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
     }
 
     .admin-title {
@@ -464,6 +504,7 @@
       border-radius: 999px;
       background: rgba(255, 255, 255, 0.06);
       color: var(--text-muted);
+      white-space: nowrap;
     }
 
     .db-status.connected {
@@ -579,6 +620,12 @@
       color: #5ef0a2;
     }
 
+    .toast.error {
+      background: rgba(201, 24, 43, 0.16);
+      border-color: rgba(201, 24, 43, 0.5);
+      color: #ff6372;
+    }
+
     .footer-note {
       text-align: center;
       margin-top: 18px;
@@ -646,9 +693,12 @@
     <!-- SCREEN 3: Main Visitor Page -->
     <section id="screen-main" class="screen">
       <div class="top-bar">
-        <div class="judge-identity">
-          <span>القاضي:</span>
-          <strong id="display-judge-name">—</strong>
+        <div class="judge-left">
+          <div class="judge-identity">
+            <span>القاضي:</span>
+            <strong id="display-judge-name">—</strong>
+          </div>
+          <button type="button" class="logout-btn" onclick="logoutSession()">تسجيل خروج</button>
         </div>
         <div class="status-tag">
           <span class="live-dot"></span>
@@ -663,9 +713,10 @@
         <h2 class="question-text" id="poll-question">هل ترى أن العدالة الحقيقية تتحقق حين يعجز القانون؟</h2>
 
         <div class="vote-actions" id="vote-buttons">
-          <button class="vote-btn yes" onclick="castVote('yes')">{ نعم }</button>
-          <button class="vote-btn no" onclick="castVote('no')">{ لا }</button>
+          <button class="vote-btn yes" id="btn-vote-yes" onclick="castVote('yes')">{ نعم }</button>
+          <button class="vote-btn no" id="btn-vote-no" onclick="castVote('no')">{ لا }</button>
         </div>
+        <div id="vote-error" class="error-msg" style="text-align:center;"></div>
 
         <div class="vote-results" id="vote-results">
           <div class="result-row">
@@ -724,7 +775,10 @@
     <section id="screen-admin" class="screen">
       <div class="admin-card">
         <div class="admin-header">
-          <div class="admin-title">غرفة التحكم السرية</div>
+          <div class="admin-title-group">
+            <div class="admin-title">غرفة التحكم السرية</div>
+            <button type="button" class="logout-btn" onclick="logoutSession()">تسجيل خروج</button>
+          </div>
           <span class="db-status" id="db-badge">وضع محلي</span>
         </div>
 
@@ -796,6 +850,7 @@
     };
 
     let judgeName = "";
+    let isSubmittingVote = false;
     const isFirebaseConfigured = FIREBASE_DB_URL && !FIREBASE_DB_URL.includes("PUT_YOUR_FIREBASE_URL");
 
     if (isFirebaseConfigured) {
@@ -804,50 +859,77 @@
       badge.classList.add("connected");
     }
 
+    function normalizeLogs(rawLogs) {
+      if (Array.isArray(rawLogs)) return rawLogs.filter(Boolean);
+      if (rawLogs && typeof rawLogs === "object") return Object.values(rawLogs).filter(Boolean);
+      return [];
+    }
+
     async function loadSiteData() {
       if (isFirebaseConfigured) {
         try {
-          const res = await fetch(`${FIREBASE_DB_URL}/liveBroadcastState.json`);
+          const res = await fetch(`${FIREBASE_DB_URL}/liveBroadcastState.json?t=${Date.now()}`, {
+            cache: "no-store"
+          });
+          if (!res.ok) {
+            throw new Error("HTTP " + res.status);
+          }
           const data = await res.json();
-          if (data) {
-            siteState = { ...siteState, ...data };
-            if (!Array.isArray(siteState.votesLog)) {
-              siteState.votesLog = Object.values(siteState.votesLog || {});
-            }
+          if (data && typeof data === "object") {
+            siteState = {
+              ...siteState,
+              ...data,
+              yesCount: Number(data.yesCount) || 0,
+              noCount: Number(data.noCount) || 0,
+              votesLog: normalizeLogs(data.votesLog)
+            };
           } else {
             await syncToFirebase();
           }
         } catch (err) {
           console.error("Firebase load error:", err);
+          const saved = localStorage.getItem("liveBroadcastState");
+          if (saved) {
+            const parsed = JSON.parse(saved);
+            siteState = {
+              ...siteState,
+              ...parsed,
+              votesLog: normalizeLogs(parsed.votesLog)
+            };
+          }
         }
       } else {
         const saved = localStorage.getItem("liveBroadcastState");
         if (saved) {
-          siteState = { ...siteState, ...JSON.parse(saved) };
-          if (!Array.isArray(siteState.votesLog)) {
-            siteState.votesLog = [];
-          }
+          const parsed = JSON.parse(saved);
+          siteState = {
+            ...siteState,
+            ...parsed,
+            votesLog: normalizeLogs(parsed.votesLog)
+          };
         }
       }
       applyStateToUI();
     }
 
     async function syncToFirebase() {
+      localStorage.setItem("liveBroadcastState", JSON.stringify(siteState));
       if (isFirebaseConfigured) {
-        await fetch(`${FIREBASE_DB_URL}/liveBroadcastState.json`, {
+        const res = await fetch(`${FIREBASE_DB_URL}/liveBroadcastState.json`, {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(siteState)
         });
-      } else {
-        localStorage.setItem("liveBroadcastState", JSON.stringify(siteState));
+        if (!res.ok) {
+          throw new Error("Firebase write failed: HTTP " + res.status);
+        }
       }
     }
 
     function renderVotesLog() {
       const listEl = document.getElementById("admin-votes-list");
       const totalEl = document.getElementById("votes-log-total");
-      const logs = Array.isArray(siteState.votesLog) ? siteState.votesLog : [];
+      const logs = normalizeLogs(siteState.votesLog);
 
       totalEl.textContent = `${logs.length} صوت`;
 
@@ -912,6 +994,18 @@
       setTimeout(() => document.getElementById("judge-name-input").focus(), 150);
     }
 
+    function logoutSession() {
+      judgeName = "";
+      document.getElementById("display-judge-name").textContent = "—";
+      document.getElementById("judge-name-input").value = "";
+      document.getElementById("name-error").textContent = "";
+      document.getElementById("vote-error").textContent = "";
+      document.getElementById("vote-buttons").style.display = "grid";
+      document.getElementById("vote-results").classList.remove("show");
+      switchScreen("screen-name");
+      setTimeout(() => document.getElementById("judge-name-input").focus(), 150);
+    }
+
     document.getElementById("judge-name-input").addEventListener("keypress", function(e) {
       if (e.key === "Enter") enterSite();
     });
@@ -924,44 +1018,65 @@
         return;
       }
       errorEl.textContent = "";
-
-      await loadSiteData();
+      document.getElementById("vote-error").textContent = "";
 
       if (SECRET_ADMIN_CODES.includes(input)) {
+        await loadSiteData();
         switchScreen("screen-admin");
         return;
       }
 
       judgeName = input;
       document.getElementById("display-judge-name").textContent = judgeName;
-      applyStateToUI();
+      await loadSiteData();
       switchScreen("screen-main");
     }
 
+    function setVoteButtonsDisabled(disabled) {
+      document.getElementById("btn-vote-yes").disabled = disabled;
+      document.getElementById("btn-vote-no").disabled = disabled;
+    }
+
     async function castVote(choice) {
-      await loadSiteData();
-      if (choice === "yes") siteState.yesCount++;
-      else siteState.noCount++;
+      if (isSubmittingVote) return;
+      isSubmittingVote = true;
+      setVoteButtonsDisabled(true);
+      const voteErrorEl = document.getElementById("vote-error");
+      voteErrorEl.textContent = "";
 
-      if (!Array.isArray(siteState.votesLog)) {
-        siteState.votesLog = [];
+      try {
+        await loadSiteData();
+
+        if (choice === "yes") siteState.yesCount = (Number(siteState.yesCount) || 0) + 1;
+        else siteState.noCount = (Number(siteState.noCount) || 0) + 1;
+
+        const logs = normalizeLogs(siteState.votesLog);
+        const nowTime = new Date().toLocaleTimeString("ar-EG", { hour: "2-digit", minute: "2-digit" });
+        logs.push({
+          judge: judgeName || "قاضي",
+          choice: choice,
+          time: nowTime
+        });
+        siteState.votesLog = logs;
+
+        localStorage.setItem("voted_" + siteState.pollId, choice);
+        await syncToFirebase();
+        applyStateToUI();
+        showResultsUI(choice);
+      } catch (err) {
+        console.error("Vote error:", err);
+        voteErrorEl.textContent = "تعذر تسجيل الصوت حاليًا، تحقق من اتصال الإنترنت أو قواعد Firebase.";
+      } finally {
+        isSubmittingVote = false;
+        setVoteButtonsDisabled(false);
       }
-
-      const nowTime = new Date().toLocaleTimeString("ar-EG", { hour: "2-digit", minute: "2-digit" });
-      siteState.votesLog.push({
-        judge: judgeName || "قاضي",
-        choice: choice,
-        time: nowTime
-      });
-
-      localStorage.setItem("voted_" + siteState.pollId, choice);
-      await syncToFirebase();
-      showResultsUI(choice);
     }
 
     function showResultsUI(choice) {
-      const total = siteState.yesCount + siteState.noCount;
-      const yesPct = total === 0 ? 0 : Math.round((siteState.yesCount / total) * 100);
+      const yesVal = Number(siteState.yesCount) || 0;
+      const noVal = Number(siteState.noCount) || 0;
+      const total = yesVal + noVal;
+      const yesPct = total === 0 ? 0 : Math.round((yesVal / total) * 100);
       const noPct = total === 0 ? 0 : (100 - yesPct);
 
       document.getElementById("vote-buttons").style.display = "none";
@@ -995,9 +1110,14 @@
       if (newTitle) siteState.countdownTitle = newTitle;
       if (newTime) siteState.targetISO = newTime;
 
-      await syncToFirebase();
-      applyStateToUI();
-      showToast("تم حفظ التعديلات ونشرها للجميع بنجاح!");
+      try {
+        await syncToFirebase();
+        applyStateToUI();
+        showToast("تم حفظ التعديلات ونشرها للجميع بنجاح!", false);
+      } catch (err) {
+        console.error("Save error:", err);
+        showToast("تعذر الحفظ السحابي، تأكد من صلاحيات Firebase.", true);
+      }
     }
 
     async function resetVotes() {
@@ -1005,9 +1125,14 @@
       siteState.noCount = 0;
       siteState.votesLog = [];
       siteState.pollId = "poll_" + Date.now();
-      await syncToFirebase();
-      applyStateToUI();
-      showToast("تم تصفير الأصوات ومسح السجل لبدء جولة جديدة.");
+      try {
+        await syncToFirebase();
+        applyStateToUI();
+        showToast("تم تصفير الأصوات ومسح السجل لبدء جولة جديدة.", false);
+      } catch (err) {
+        console.error("Reset error:", err);
+        showToast("تعذر التصفير على السحابة، تحقق من صلاحيات Firebase.", true);
+      }
     }
 
     function previewAsVisitor() {
@@ -1017,9 +1142,10 @@
       switchScreen("screen-main");
     }
 
-    function showToast(msg) {
+    function showToast(msg, isError) {
       const t = document.getElementById("admin-toast");
       t.textContent = msg;
+      t.classList.toggle("error", Boolean(isError));
       t.style.display = "block";
       setTimeout(() => { t.style.display = "none"; }, 3500);
     }
