@@ -866,11 +866,16 @@
     }
 
     async function loadSiteData() {
+      let loadedFromCloud = false;
       if (isFirebaseConfigured) {
         try {
+          const controller = new AbortController();
+          const timeoutId = setTimeout(() => controller.abort(), 3500);
           const res = await fetch(`${FIREBASE_DB_URL}/liveBroadcastState.json?t=${Date.now()}`, {
-            cache: "no-store"
+            cache: "no-store",
+            signal: controller.signal
           });
+          clearTimeout(timeoutId);
           if (!res.ok) {
             throw new Error("HTTP " + res.status);
           }
@@ -883,11 +888,15 @@
               noCount: Number(data.noCount) || 0,
               votesLog: normalizeLogs(data.votesLog)
             };
-          } else {
-            await syncToFirebase();
+            loadedFromCloud = true;
           }
         } catch (err) {
-          console.error("Firebase load error:", err);
+          console.warn("Firebase load fallback:", err);
+        }
+      }
+
+      if (!loadedFromCloud) {
+        try {
           const saved = localStorage.getItem("liveBroadcastState");
           if (saved) {
             const parsed = JSON.parse(saved);
@@ -897,17 +906,7 @@
               votesLog: normalizeLogs(parsed.votesLog)
             };
           }
-        }
-      } else {
-        const saved = localStorage.getItem("liveBroadcastState");
-        if (saved) {
-          const parsed = JSON.parse(saved);
-          siteState = {
-            ...siteState,
-            ...parsed,
-            votesLog: normalizeLogs(parsed.votesLog)
-          };
-        }
+        } catch (e) {}
       }
       applyStateToUI();
     }
@@ -1028,8 +1027,9 @@
 
       judgeName = input;
       document.getElementById("display-judge-name").textContent = judgeName;
-      await loadSiteData();
+      applyStateToUI();
       switchScreen("screen-main");
+      await loadSiteData();
     }
 
     function setVoteButtonsDisabled(disabled) {
@@ -1045,8 +1045,6 @@
       voteErrorEl.textContent = "";
 
       try {
-        await loadSiteData();
-
         if (choice === "yes") siteState.yesCount = (Number(siteState.yesCount) || 0) + 1;
         else siteState.noCount = (Number(siteState.noCount) || 0) + 1;
 
@@ -1059,13 +1057,18 @@
         });
         siteState.votesLog = logs;
 
-        localStorage.setItem("voted_" + siteState.pollId, choice);
-        await syncToFirebase();
-        applyStateToUI();
+        try {
+          localStorage.setItem("voted_" + siteState.pollId, choice);
+          localStorage.setItem("liveBroadcastState", JSON.stringify(siteState));
+        } catch (e) {}
+
         showResultsUI(choice);
+
+        if (isFirebaseConfigured) {
+          await syncToFirebase();
+        }
       } catch (err) {
-        console.error("Vote error:", err);
-        voteErrorEl.textContent = "تعذر تسجيل الصوت حاليًا، تحقق من اتصال الإنترنت أو قواعد Firebase.";
+        console.warn("Firebase sync warning:", err);
       } finally {
         isSubmittingVote = false;
         setVoteButtonsDisabled(false);
