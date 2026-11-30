@@ -1,0 +1,1056 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>بث مباشر | غرفة الحكم</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;900&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-dark: #0a0a0c;
+      --bg-panel: #131317;
+      --bg-card: #18181d;
+      --border-color: #2a2a32;
+      --text-main: #f0f0f2;
+      --text-muted: #8e8e98;
+      --accent-red: #c9182b;
+      --accent-green: #1ea861;
+      --pure-white: #f8f8f8;
+      --pure-black: #0e0e10;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: 'Cairo', sans-serif;
+    }
+
+    body {
+      background-color: var(--bg-dark);
+      color: var(--text-main);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background-image: 
+        radial-gradient(circle at 50% 0%, rgba(201, 24, 43, 0.08) 0%, transparent 60%),
+        linear-gradient(180deg, #09090b 0%, #111115 100%);
+      overflow-x: hidden;
+      position: relative;
+    }
+
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      background: repeating-linear-gradient(
+        0deg,
+        rgba(0, 0, 0, 0.14),
+        rgba(0, 0, 0, 0.14) 1px,
+        transparent 1px,
+        transparent 3px
+      );
+      pointer-events: none;
+      z-index: 100;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 560px;
+      padding: 24px 18px;
+      z-index: 2;
+    }
+
+    .mask-wrapper {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      margin-bottom: 22px;
+    }
+
+    .mask-icon {
+      width: 78px;
+      height: 94px;
+      filter: drop-shadow(0 0 18px rgba(255, 255, 255, 0.12));
+    }
+
+    .live-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(201, 24, 43, 0.14);
+      border: 1px solid rgba(201, 24, 43, 0.45);
+      color: #ff4d5e;
+      padding: 4px 14px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      margin-top: 12px;
+    }
+
+    .live-dot {
+      width: 8px;
+      height: 8px;
+      background-color: var(--accent-red);
+      border-radius: 50%;
+      box-shadow: 0 0 8px var(--accent-red);
+      animation: pulse 1.4s infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.35; transform: scale(0.8); }
+    }
+
+    .screen {
+      display: none;
+      animation: fadeIn 0.45s ease forwards;
+    }
+
+    .screen.active {
+      display: block;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .card {
+      background: var(--bg-panel);
+      border: 1px solid var(--border-color);
+      border-radius: 16px;
+      padding: 28px 22px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65);
+      text-align: center;
+    }
+
+    .gate-title {
+      font-size: 1.55rem;
+      font-weight: 900;
+      line-height: 1.45;
+      margin-bottom: 12px;
+      color: var(--pure-white);
+    }
+
+    .gate-sub {
+      font-size: 0.92rem;
+      color: var(--text-muted);
+      margin-bottom: 26px;
+      line-height: 1.6;
+    }
+
+    .btn-group {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+    }
+
+    .btn {
+      padding: 13px 18px;
+      border-radius: 10px;
+      font-size: 1rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.25s ease;
+      border: 1px solid transparent;
+    }
+
+    .btn-yes {
+      background: var(--pure-white);
+      color: var(--pure-black);
+    }
+
+    .btn-yes:hover {
+      background: #e2e2e6;
+      box-shadow: 0 0 20px rgba(255, 255, 255, 0.25);
+    }
+
+    .btn-no {
+      background: transparent;
+      border-color: var(--border-color);
+      color: var(--text-main);
+    }
+
+    .btn-no:hover {
+      border-color: var(--accent-red);
+      color: #ff4d5e;
+      background: rgba(201, 24, 43, 0.08);
+    }
+
+    .btn-danger {
+      background: rgba(201, 24, 43, 0.16);
+      border-color: var(--accent-red);
+      color: #ff4d5e;
+    }
+
+    .btn-danger:hover {
+      background: var(--accent-red);
+      color: var(--pure-white);
+    }
+
+    .btn-full {
+      width: 100%;
+      margin-top: 14px;
+    }
+
+    .input-field, .textarea-field {
+      width: 100%;
+      background: var(--bg-dark);
+      border: 1px solid var(--border-color);
+      border-radius: 10px;
+      padding: 13px 15px;
+      color: var(--pure-white);
+      font-size: 1rem;
+      outline: none;
+      transition: border-color 0.25s ease;
+    }
+
+    .input-field:focus, .textarea-field:focus {
+      border-color: var(--pure-white);
+    }
+
+    .textarea-field {
+      min-height: 85px;
+      resize: vertical;
+      line-height: 1.5;
+    }
+
+    .error-msg {
+      color: #ff4d5e;
+      font-size: 0.85rem;
+      margin-top: 8px;
+      min-height: 20px;
+    }
+
+    /* Main Visitor Top Bar */
+    .top-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: var(--bg-panel);
+      border: 1px solid var(--border-color);
+      border-radius: 12px;
+      padding: 12px 16px;
+      margin-bottom: 18px;
+      font-size: 0.9rem;
+    }
+
+    .judge-identity {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--text-muted);
+    }
+
+    .judge-identity strong {
+      color: var(--pure-white);
+      font-weight: 700;
+    }
+
+    .status-tag {
+      font-size: 0.78rem;
+      color: #ff4d5e;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    /* Voting Section */
+    .vote-card {
+      background: var(--bg-panel);
+      border: 1px solid var(--border-color);
+      border-radius: 16px;
+      padding: 24px 20px;
+      margin-bottom: 18px;
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5);
+    }
+
+    .quote-banner {
+      font-size: 0.85rem;
+      color: var(--text-muted);
+      text-align: center;
+      border-bottom: 1px solid var(--border-color);
+      padding-bottom: 14px;
+      margin-bottom: 18px;
+      font-style: italic;
+    }
+
+    .question-label {
+      display: inline-block;
+      font-size: 0.75rem;
+      letter-spacing: 0.5px;
+      color: #ff4d5e;
+      font-weight: 700;
+      margin-bottom: 8px;
+    }
+
+    .question-text {
+      font-size: 1.28rem;
+      font-weight: 800;
+      line-height: 1.5;
+      color: var(--pure-white);
+      margin-bottom: 22px;
+    }
+
+    .vote-actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+
+    .vote-btn {
+      padding: 14px;
+      border-radius: 10px;
+      font-size: 1.05rem;
+      font-weight: 800;
+      cursor: pointer;
+      transition: all 0.25s ease;
+      border: 1px solid var(--border-color);
+      background: var(--bg-card);
+      color: var(--pure-white);
+    }
+
+    .vote-btn.yes:hover {
+      background: var(--pure-white);
+      color: var(--pure-black);
+      border-color: var(--pure-white);
+    }
+
+    .vote-btn.no:hover {
+      background: var(--accent-red);
+      color: var(--pure-white);
+      border-color: var(--accent-red);
+    }
+
+    .vote-results {
+      display: none;
+      margin-top: 10px;
+    }
+
+    .vote-results.show {
+      display: block;
+      animation: fadeIn 0.4s ease;
+    }
+
+    .result-row {
+      margin-bottom: 14px;
+    }
+
+    .result-header {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.92rem;
+      font-weight: 700;
+      margin-bottom: 6px;
+    }
+
+    .progress-track {
+      width: 100%;
+      height: 10px;
+      background: var(--bg-dark);
+      border-radius: 999px;
+      overflow: hidden;
+      border: 1px solid var(--border-color);
+    }
+
+    .progress-fill-yes {
+      height: 100%;
+      background: var(--pure-white);
+      width: 0%;
+      transition: width 0.8s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .progress-fill-no {
+      height: 100%;
+      background: var(--accent-red);
+      width: 0%;
+      transition: width 0.8s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .vote-recorded-note {
+      margin-top: 16px;
+      padding: 10px 12px;
+      background: rgba(255, 255, 255, 0.04);
+      border-right: 3px solid var(--accent-red);
+      font-size: 0.85rem;
+      color: var(--text-muted);
+      line-height: 1.5;
+    }
+
+    /* Countdown Section */
+    .countdown-card {
+      background: var(--bg-panel);
+      border: 1px solid var(--border-color);
+      border-radius: 16px;
+      padding: 22px 18px;
+      text-align: center;
+    }
+
+    .countdown-title {
+      font-size: 0.9rem;
+      color: var(--text-muted);
+      margin-bottom: 14px;
+      font-weight: 600;
+    }
+
+    .timer-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+      direction: ltr;
+    }
+
+    .time-box {
+      background: var(--bg-dark);
+      border: 1px solid var(--border-color);
+      border-radius: 10px;
+      padding: 12px 6px;
+    }
+
+    .time-num {
+      display: block;
+      font-size: 1.55rem;
+      font-weight: 900;
+      color: var(--pure-white);
+      line-height: 1.1;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .time-box.seconds .time-num {
+      color: #ff4d5e;
+    }
+
+    .time-label {
+      display: block;
+      font-size: 0.72rem;
+      color: var(--text-muted);
+      margin-top: 4px;
+    }
+
+    /* Admin Panel Styles */
+    .admin-card {
+      background: var(--bg-panel);
+      border: 1px solid rgba(201, 24, 43, 0.5);
+      border-radius: 16px;
+      padding: 24px 20px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.75);
+      text-align: right;
+    }
+
+    .admin-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid var(--border-color);
+      padding-bottom: 14px;
+      margin-bottom: 20px;
+    }
+
+    .admin-title {
+      font-size: 1.2rem;
+      font-weight: 900;
+      color: var(--pure-white);
+    }
+
+    .db-status {
+      font-size: 0.75rem;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--text-muted);
+    }
+
+    .db-status.connected {
+      background: rgba(30, 168, 97, 0.15);
+      color: #3be089;
+      border: 1px solid rgba(30, 168, 97, 0.4);
+    }
+
+    .form-group {
+      margin-bottom: 18px;
+    }
+
+    .form-label {
+      display: block;
+      font-size: 0.88rem;
+      font-weight: 700;
+      color: var(--text-main);
+      margin-bottom: 8px;
+    }
+
+    .stats-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      background: var(--bg-dark);
+      border: 1px solid var(--border-color);
+      border-radius: 10px;
+      padding: 12px;
+      margin-bottom: 16px;
+      text-align: center;
+    }
+
+    .stat-val {
+      font-size: 1.35rem;
+      font-weight: 900;
+      color: var(--pure-white);
+    }
+
+    .stat-lbl {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+    }
+
+    .votes-log-box {
+      background: var(--bg-dark);
+      border: 1px solid var(--border-color);
+      border-radius: 12px;
+      padding: 12px;
+      margin-bottom: 18px;
+      max-height: 240px;
+      overflow-y: auto;
+    }
+
+    .votes-log-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+      font-size: 0.88rem;
+      font-weight: 700;
+      color: var(--pure-white);
+    }
+
+    .vote-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 10px;
+      border-radius: 8px;
+      background: var(--bg-panel);
+      border: 1px solid #22222a;
+      margin-bottom: 8px;
+      font-size: 0.86rem;
+    }
+
+    .vote-item:last-child {
+      margin-bottom: 0;
+    }
+
+    .vote-choice-yes {
+      color: #f8f8f8;
+      background: rgba(255, 255, 255, 0.12);
+      padding: 2px 8px;
+      border-radius: 6px;
+      font-weight: 700;
+      font-size: 0.8rem;
+    }
+
+    .vote-choice-no {
+      color: #ff6372;
+      background: rgba(201, 24, 43, 0.18);
+      padding: 2px 8px;
+      border-radius: 6px;
+      font-weight: 700;
+      font-size: 0.8rem;
+    }
+
+    .vote-time {
+      color: var(--text-muted);
+      font-size: 0.74rem;
+    }
+
+    .toast {
+      margin-top: 14px;
+      padding: 10px 14px;
+      border-radius: 8px;
+      font-size: 0.88rem;
+      text-align: center;
+      display: none;
+      background: rgba(30, 168, 97, 0.16);
+      border: 1px solid rgba(30, 168, 97, 0.45);
+      color: #5ef0a2;
+    }
+
+    .footer-note {
+      text-align: center;
+      margin-top: 18px;
+      font-size: 0.75rem;
+      color: #5a5a66;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="container">
+    <!-- Split Mask Logo -->
+    <div class="mask-wrapper">
+      <svg class="mask-icon" viewBox="0 0 120 145" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <clipPath id="leftHalf"><rect x="0" y="0" width="60" height="145" /></clipPath>
+          <clipPath id="rightHalf"><rect x="60" y="0" width="60" height="145" /></clipPath>
+        </defs>
+        <g clip-path="url(#leftHalf)">
+          <path d="M60 8C30 8 14 28 14 58C14 96 34 128 60 138C86 128 106 96 106 58C106 28 90 8 60 8Z" fill="#F5F5F7"/>
+          <path d="M28 54C34 49 46 49 51 55C45 59 34 59 28 54Z" fill="#0B0B0D"/>
+        </g>
+        <g clip-path="url(#rightHalf)">
+          <path d="M60 8C30 8 14 28 14 58C14 96 34 128 60 138C86 128 106 96 106 58C106 28 90 8 60 8Z" fill="#121216"/>
+          <path d="M92 54C86 49 74 49 69 55C75 59 86 59 92 54Z" fill="#F5F5F7"/>
+        </g>
+        <path d="M60 8C30 8 14 28 14 58C14 96 34 128 60 138C86 128 106 96 106 58C106 28 90 8 60 8Z" stroke="#3A3A44" stroke-width="2"/>
+        <line x1="60" y1="8" x2="60" y2="138" stroke="#555562" stroke-width="1.2"/>
+      </svg>
+      <div class="live-badge">
+        <span class="live-dot"></span>
+        <span>إشارة نشطة</span>
+      </div>
+    </div>
+
+    <!-- SCREEN 1: Gate Prompt -->
+    <section id="screen-gate" class="screen active">
+      <div class="card">
+        <h1 class="gate-title">هل أنت مستعد لتصبح القاضي هنا؟</h1>
+        <p class="gate-sub">بمجرد دخولك، لن تكون مجرد مشاهد عابر… قرارك سيُحتسب.</p>
+        <div class="btn-group">
+          <button class="btn btn-yes" onclick="goToNameScreen()">نعم</button>
+          <button class="btn btn-no" onclick="showRefusal()">لا</button>
+        </div>
+        <div id="refusal-box" style="display:none; margin-top:20px; padding-top:16px; border-top:1px solid #2a2a32;">
+          <p style="color:#ff4d5e; font-size:0.9rem; margin-bottom:12px;">
+            الهروب لا يُلغي الحقيقة… الشاشة ستظل بانتظارك حين تقرر المواجهة.
+          </p>
+          <button class="btn btn-yes" style="padding:10px 18px; font-size:0.9rem;" onclick="goToNameScreen()">تراجعت… سأدخل</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- SCREEN 2: Name Entry -->
+    <section id="screen-name" class="screen">
+      <div class="card">
+        <h2 class="gate-title" style="font-size:1.35rem;">سجّل هويتك قبل بدء الجلسة</h2>
+        <p class="gate-sub">اكتب اسمك ليتم توثيق صوتك في سجل الجمهور.</p>
+        <input type="text" id="judge-name-input" class="input-field" style="text-align:center;" placeholder="اكتب اسمك هنا..." maxlength="30" />
+        <div id="name-error" class="error-msg"></div>
+        <button class="btn btn-yes btn-full" onclick="enterSite()">متابعة</button>
+      </div>
+    </section>
+
+    <!-- SCREEN 3: Main Visitor Page -->
+    <section id="screen-main" class="screen">
+      <div class="top-bar">
+        <div class="judge-identity">
+          <span>القاضي:</span>
+          <strong id="display-judge-name">—</strong>
+        </div>
+        <div class="status-tag">
+          <span class="live-dot"></span>
+          <span>قيد المراقبة</span>
+        </div>
+      </div>
+
+      <!-- Voting Section First -->
+      <div class="vote-card">
+        <div class="quote-banner">«أنت الآن جزء من الجمهور… وإصبعك معلق على الزر»</div>
+        <span class="question-label">تصويت الجلسة الحالية</span>
+        <h2 class="question-text" id="poll-question">هل ترى أن العدالة الحقيقية تتحقق حين يعجز القانون؟</h2>
+
+        <div class="vote-actions" id="vote-buttons">
+          <button class="vote-btn yes" onclick="castVote('yes')">{ نعم }</button>
+          <button class="vote-btn no" onclick="castVote('no')">{ لا }</button>
+        </div>
+
+        <div class="vote-results" id="vote-results">
+          <div class="result-row">
+            <div class="result-header">
+              <span>{ نعم }</span>
+              <span id="yes-percent">0%</span>
+            </div>
+            <div class="progress-track">
+              <div class="progress-fill-yes" id="yes-bar"></div>
+            </div>
+          </div>
+
+          <div class="result-row">
+            <div class="result-header">
+              <span>{ لا }</span>
+              <span id="no-percent">0%</span>
+            </div>
+            <div class="progress-track">
+              <div class="progress-fill-no" id="no-bar"></div>
+            </div>
+          </div>
+
+          <div class="vote-recorded-note" id="vote-feedback">
+            تم تسجيل حكمك في السجل. ترقّب الإشارة القادمة.
+          </div>
+        </div>
+      </div>
+
+      <!-- Countdown Section Last -->
+      <div class="countdown-card">
+        <div class="countdown-title" id="countdown-heading">الوقت المتبقي حتى لحظة الكشف الكبرى — 1 يناير 2027 (7:00 م)</div>
+        <div class="timer-grid">
+          <div class="time-box">
+            <span class="time-num" id="days">00</span>
+            <span class="time-label">يوم</span>
+          </div>
+          <div class="time-box">
+            <span class="time-num" id="hours">00</span>
+            <span class="time-label">ساعة</span>
+          </div>
+          <div class="time-box">
+            <span class="time-num" id="minutes">00</span>
+            <span class="time-label">دقيقة</span>
+          </div>
+          <div class="time-box seconds">
+            <span class="time-num" id="seconds">00</span>
+            <span class="time-label">ثانية</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="footer-note">نحن لا نراقب شاشات هواتفنا… بل هي التي تراقبنا</div>
+    </section>
+
+    <!-- SCREEN 4: Secret Admin Control Panel -->
+    <section id="screen-admin" class="screen">
+      <div class="admin-card">
+        <div class="admin-header">
+          <div class="admin-title">غرفة التحكم السرية</div>
+          <span class="db-status" id="db-badge">وضع محلي</span>
+        </div>
+
+        <div class="stats-row">
+          <div>
+            <div class="stat-val" id="admin-yes-count">0</div>
+            <div class="stat-lbl">أصوات { نعم }</div>
+          </div>
+          <div>
+            <div class="stat-val" id="admin-no-count">0</div>
+            <div class="stat-lbl">أصوات { لا }</div>
+          </div>
+        </div>
+
+        <div class="votes-log-box">
+          <div class="votes-log-header">
+            <span>سجل الأصوات (الاسم والاختيار)</span>
+            <span id="votes-log-total" style="color:var(--text-muted); font-size:0.78rem;">0 صوت</span>
+          </div>
+          <div id="admin-votes-list">
+            <div style="color:var(--text-muted); font-size:0.84rem; text-align:center; padding:10px 0;">
+              لا توجد أصوات مسجلة بعد.
+            </div>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="admin-question-input">سؤال التصويت الحالي:</label>
+          <textarea id="admin-question-input" class="textarea-field" placeholder="اكتب السؤال الجديد هنا..."></textarea>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="admin-countdown-title">عنوان العدّاد التنازلي:</label>
+          <input type="text" id="admin-countdown-title" class="input-field" placeholder="مثال: الوقت المتبقي حتى لحظة الكشف الكبرى" />
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="admin-target-datetime">تاريخ ووقت انتهاء العدّاد التنازلي:</label>
+          <input type="datetime-local" id="admin-target-datetime" class="input-field" style="direction:ltr; text-align:center;" />
+        </div>
+
+        <button class="btn btn-yes btn-full" onclick="saveAdminSettings()">حفظ ونشر التعديلات للجميع</button>
+
+        <div class="btn-group" style="margin-top:12px;">
+          <button class="btn btn-danger" onclick="resetVotes()">تصفير الأصوات والسجل</button>
+          <button class="btn btn-no" onclick="previewAsVisitor()">معاينة كزائر</button>
+        </div>
+
+        <div id="admin-toast" class="toast">تم حفظ التعديلات وتحديث الموقع بنجاح!</div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    const FIREBASE_DB_URL = "https://live-broadcast-novel-default-rtdb.firebaseio.com";
+
+    // الكلمات السرية التي تفتح لوحة التحكم عند كتابتها في خانة الاسم
+    const SECRET_ADMIN_CODES = ["صاحب_التصويت", "admin_amr"];
+
+    // الحالة الافتراضية للموقع
+    let siteState = {
+      question: "هل ترى أن العدالة الحقيقية تتحقق حين يعجز القانون؟",
+      countdownTitle: "الوقت المتبقي حتى لحظة الكشف الكبرى — 1 يناير 2027 (7:00 م)",
+      targetISO: "2027-01-01T19:00",
+      yesCount: 0,
+      noCount: 0,
+      pollId: "poll_1",
+      votesLog: []
+    };
+
+    let judgeName = "";
+    const isFirebaseConfigured = FIREBASE_DB_URL && !FIREBASE_DB_URL.includes("PUT_YOUR_FIREBASE_URL");
+
+    if (isFirebaseConfigured) {
+      const badge = document.getElementById("db-badge");
+      badge.textContent = "متصل بـ Firebase (مباشر)";
+      badge.classList.add("connected");
+    }
+
+    async function loadSiteData() {
+      if (isFirebaseConfigured) {
+        try {
+          const res = await fetch(`${FIREBASE_DB_URL}/liveBroadcastState.json`);
+          const data = await res.json();
+          if (data) {
+            siteState = { ...siteState, ...data };
+            if (!Array.isArray(siteState.votesLog)) {
+              siteState.votesLog = Object.values(siteState.votesLog || {});
+            }
+          } else {
+            await syncToFirebase();
+          }
+        } catch (err) {
+          console.error("Firebase load error:", err);
+        }
+      } else {
+        const saved = localStorage.getItem("liveBroadcastState");
+        if (saved) {
+          siteState = { ...siteState, ...JSON.parse(saved) };
+          if (!Array.isArray(siteState.votesLog)) {
+            siteState.votesLog = [];
+          }
+        }
+      }
+      applyStateToUI();
+    }
+
+    async function syncToFirebase() {
+      if (isFirebaseConfigured) {
+        await fetch(`${FIREBASE_DB_URL}/liveBroadcastState.json`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(siteState)
+        });
+      } else {
+        localStorage.setItem("liveBroadcastState", JSON.stringify(siteState));
+      }
+    }
+
+    function renderVotesLog() {
+      const listEl = document.getElementById("admin-votes-list");
+      const totalEl = document.getElementById("votes-log-total");
+      const logs = Array.isArray(siteState.votesLog) ? siteState.votesLog : [];
+
+      totalEl.textContent = `${logs.length} صوت`;
+
+      if (logs.length === 0) {
+        listEl.innerHTML = `<div style="color:var(--text-muted); font-size:0.84rem; text-align:center; padding:10px 0;">لا توجد أصوات مسجلة بعد.</div>`;
+        return;
+      }
+
+      listEl.innerHTML = logs.slice().reverse().map(item => {
+        const isYes = item.choice === "yes";
+        const badgeClass = isYes ? "vote-choice-yes" : "vote-choice-no";
+        const badgeText = isYes ? "{ نعم }" : "{ لا }";
+        return `
+          <div class="vote-item">
+            <div>
+              <strong>${escapeHTML(item.judge || "مجهول")}</strong>
+              <span class="vote-time"> • ${escapeHTML(item.time || "")}</span>
+            </div>
+            <span class="${badgeClass}">${badgeText}</span>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function escapeHTML(str) {
+      return String(str).replace(/[&<>"']/g, m => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      }[m]));
+    }
+
+    function applyStateToUI() {
+      document.getElementById("poll-question").textContent = siteState.question;
+      document.getElementById("countdown-heading").textContent = siteState.countdownTitle;
+
+      document.getElementById("admin-question-input").value = siteState.question;
+      document.getElementById("admin-countdown-title").value = siteState.countdownTitle;
+      document.getElementById("admin-target-datetime").value = siteState.targetISO;
+      document.getElementById("admin-yes-count").textContent = siteState.yesCount;
+      document.getElementById("admin-no-count").textContent = siteState.noCount;
+      renderVotesLog();
+
+      const votedChoice = localStorage.getItem("voted_" + siteState.pollId);
+      if (votedChoice && judgeName) {
+        showResultsUI(votedChoice);
+      } else {
+        document.getElementById("vote-buttons").style.display = "grid";
+        document.getElementById("vote-results").classList.remove("show");
+      }
+    }
+
+    function switchScreen(screenId) {
+      document.querySelectorAll(".screen").forEach(s => s.classList.remove("active"));
+      document.getElementById(screenId).classList.add("active");
+    }
+
+    function showRefusal() {
+      document.getElementById("refusal-box").style.display = "block";
+    }
+
+    function goToNameScreen() {
+      switchScreen("screen-name");
+      setTimeout(() => document.getElementById("judge-name-input").focus(), 150);
+    }
+
+    document.getElementById("judge-name-input").addEventListener("keypress", function(e) {
+      if (e.key === "Enter") enterSite();
+    });
+
+    async function enterSite() {
+      const input = document.getElementById("judge-name-input").value.trim();
+      const errorEl = document.getElementById("name-error");
+      if (!input) {
+        errorEl.textContent = "يجب إدخال اسمك للمتابعة إلى قاعة الحكم.";
+        return;
+      }
+      errorEl.textContent = "";
+
+      await loadSiteData();
+
+      if (SECRET_ADMIN_CODES.includes(input)) {
+        switchScreen("screen-admin");
+        return;
+      }
+
+      judgeName = input;
+      document.getElementById("display-judge-name").textContent = judgeName;
+      applyStateToUI();
+      switchScreen("screen-main");
+    }
+
+    async function castVote(choice) {
+      await loadSiteData();
+      if (choice === "yes") siteState.yesCount++;
+      else siteState.noCount++;
+
+      if (!Array.isArray(siteState.votesLog)) {
+        siteState.votesLog = [];
+      }
+
+      const nowTime = new Date().toLocaleTimeString("ar-EG", { hour: "2-digit", minute: "2-digit" });
+      siteState.votesLog.push({
+        judge: judgeName || "قاضي",
+        choice: choice,
+        time: nowTime
+      });
+
+      localStorage.setItem("voted_" + siteState.pollId, choice);
+      await syncToFirebase();
+      showResultsUI(choice);
+    }
+
+    function showResultsUI(choice) {
+      const total = siteState.yesCount + siteState.noCount;
+      const yesPct = total === 0 ? 0 : Math.round((siteState.yesCount / total) * 100);
+      const noPct = total === 0 ? 0 : (100 - yesPct);
+
+      document.getElementById("vote-buttons").style.display = "none";
+      const resultsBox = document.getElementById("vote-results");
+      resultsBox.classList.add("show");
+
+      document.getElementById("yes-percent").textContent = yesPct + "%";
+      document.getElementById("no-percent").textContent = noPct + "%";
+
+      setTimeout(() => {
+        document.getElementById("yes-bar").style.width = yesPct + "%";
+        document.getElementById("no-bar").style.width = noPct + "%";
+      }, 60);
+
+      const choiceLabel = choice === "yes" ? "{ نعم }" : "{ لا }";
+      document.getElementById("vote-feedback").textContent =
+        `أيها القاضي ${judgeName}، تم توثيق اختيارك ${choiceLabel} ضمن ${total.toLocaleString("ar-EG")} صوت مسجل حتى الآن.`;
+    }
+
+    async function saveAdminSettings() {
+      const newQ = document.getElementById("admin-question-input").value.trim();
+      const newTitle = document.getElementById("admin-countdown-title").value.trim();
+      const newTime = document.getElementById("admin-target-datetime").value;
+
+      if (newQ) {
+        if (newQ !== siteState.question) {
+          siteState.pollId = "poll_" + Date.now();
+        }
+        siteState.question = newQ;
+      }
+      if (newTitle) siteState.countdownTitle = newTitle;
+      if (newTime) siteState.targetISO = newTime;
+
+      await syncToFirebase();
+      applyStateToUI();
+      showToast("تم حفظ التعديلات ونشرها للجميع بنجاح!");
+    }
+
+    async function resetVotes() {
+      siteState.yesCount = 0;
+      siteState.noCount = 0;
+      siteState.votesLog = [];
+      siteState.pollId = "poll_" + Date.now();
+      await syncToFirebase();
+      applyStateToUI();
+      showToast("تم تصفير الأصوات ومسح السجل لبدء جولة جديدة.");
+    }
+
+    function previewAsVisitor() {
+      judgeName = "عمرو (معاينة)";
+      document.getElementById("display-judge-name").textContent = judgeName;
+      applyStateToUI();
+      switchScreen("screen-main");
+    }
+
+    function showToast(msg) {
+      const t = document.getElementById("admin-toast");
+      t.textContent = msg;
+      t.style.display = "block";
+      setTimeout(() => { t.style.display = "none"; }, 3500);
+    }
+
+    function updateCountdown() {
+      const targetTime = new Date(siteState.targetISO).getTime();
+      const now = new Date().getTime();
+      const diff = targetTime - now;
+
+      if (isNaN(targetTime) || diff <= 0) {
+        document.getElementById("days").textContent = "00";
+        document.getElementById("hours").textContent = "00";
+        document.getElementById("minutes").textContent = "00";
+        document.getElementById("seconds").textContent = "00";
+        return;
+      }
+
+      const days = Math.floor(diff / (1000 * 60 * 60 * 24));
+      const hours = Math.floor((diff % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
+      const minutes = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
+      const seconds = Math.floor((diff % (1000 * 60)) / 1000);
+
+      document.getElementById("days").textContent = String(days).padStart(2, "0");
+      document.getElementById("hours").textContent = String(hours).padStart(2, "0");
+      document.getElementById("minutes").textContent = String(minutes).padStart(2, "0");
+      document.getElementById("seconds").textContent = String(seconds).padStart(2, "0");
+    }
+
+    loadSiteData();
+    updateCountdown();
+    setInterval(updateCountdown, 1000);
+  </script>
+</body>
+</html>
