@@ -914,21 +914,25 @@
       try {
         await persistenceReady;
         const settingsSnap = await get(ref(db, "publicSettings"));
-        if (settingsSnap.exists()) {
-          const data = settingsSnap.val() || {};
-          siteState = {
-            ...siteState,
-            question: typeof data.question === "string" ? data.question : siteState.question,
-            countdownTitle: typeof data.countdownTitle === "string" ? data.countdownTitle : siteState.countdownTitle,
-            targetISO: typeof data.targetISO === "string" ? data.targetISO : siteState.targetISO,
-            pollId: typeof data.pollId === "string" ? data.pollId : siteState.pollId
-          };
-        }
+        // Read public legacy fields individually; the old voter-name log stays admin-only.
+        const legacyPaths = settingsSnap.exists()
+          ? ["yesCount", "noCount"]
+          : ["question", "countdownTitle", "targetISO", "pollId", "yesCount", "noCount"];
+        const legacyValues = await Promise.all(legacyPaths.map(key => get(ref(db, `liveBroadcastState/${key}`))));
+        const legacyState = Object.fromEntries(legacyPaths.map((key, i) => [key, legacyValues[i].exists() ? legacyValues[i].val() : null]));
+        const data = settingsSnap.exists() ? (settingsSnap.val() || {}) : legacyState;
+        siteState = {
+          ...siteState,
+          question: typeof data.question === "string" ? data.question : siteState.question,
+          countdownTitle: typeof data.countdownTitle === "string" ? data.countdownTitle : siteState.countdownTitle,
+          targetISO: typeof data.targetISO === "string" ? data.targetISO : siteState.targetISO,
+          pollId: typeof data.pollId === "string" ? data.pollId : siteState.pollId
+        };
 
         const countsSnap = await get(ref(db, `publicCounts/${siteState.pollId}`));
-        const counts = countsSnap.exists() ? countsSnap.val() : {};
-        siteState.yesCount = Number(counts.yes) || 0;
-        siteState.noCount = Number(counts.no) || 0;
+        const counts = countsSnap.exists() ? countsSnap.val() : null;
+        siteState.yesCount = counts ? (Number(counts.yes) || 0) : (Number(legacyState.yesCount) || 0);
+        siteState.noCount = counts ? (Number(counts.no) || 0) : (Number(legacyState.noCount) || 0);
 
         const currentUser = auth.currentUser;
         const isAdmin = currentUser?.uid === ADMIN_UID;
@@ -936,7 +940,14 @@
         myVoteChoice = null;
         if (isAdmin) {
           const votesSnap = await get(ref(db, `votes/${siteState.pollId}`));
-          siteState.votesLog = normalizeLogs(votesSnap.exists() ? votesSnap.val() : {});
+          const currentLogs = normalizeLogs(votesSnap.exists() ? votesSnap.val() : {});
+          const legacyLogSnap = await get(ref(db, "liveBroadcastState/votesLog"));
+          const legacyLogs = legacyLogSnap.exists()
+            ? Object.entries(legacyLogSnap.val() || {}).map(([key, vote]) => ({
+                ...vote, uid: `legacy-${key}`, legacy: true, createdAt: 0
+              }))
+            : [];
+          siteState.votesLog = [...legacyLogs, ...currentLogs];
         } else if (currentUser) {
           const ownVoteSnap = await get(ref(db, `votes/${siteState.pollId}/${currentUser.uid}`));
           myVoteChoice = ownVoteSnap.exists() ? ownVoteSnap.val().choice : null;
@@ -978,7 +989,7 @@
         const isYes = item.choice === "yes";
         const badgeClass = isYes ? "vote-choice-yes" : "vote-choice-no";
         const badgeText = isYes ? "{ نعم }" : "{ لا }";
-        const time = item.createdAt ? new Date(item.createdAt).toLocaleString("ar-EG") : "";
+        const time = item.createdAt ? new Date(item.createdAt).toLocaleString("ar-EG") : (item.time || "");
         return `<div class="vote-item"><div><strong>${escapeHTML(item.judge || "مجهول")}</strong><span class="vote-time"> • ${escapeHTML(time)}</span></div><span class="${badgeClass}">${badgeText}</span></div>`;
       }).join("");
     }
@@ -1117,9 +1128,13 @@
         const countsRef = ref(db, `publicCounts/${siteState.pollId}`);
         const countResult = await runTransaction(countsRef, current => {
           const safe = current && typeof current === "object" ? current : {};
+          const baseYes = Number(siteState.yesCount) || 0;
+          const baseNo = Number(siteState.noCount) || 0;
+          const currentYes = typeof safe.yes === "number" ? safe.yes : baseYes;
+          const currentNo = typeof safe.no === "number" ? safe.no : baseNo;
           return {
-            yes: (Number(safe.yes) || 0) + (choice === "yes" ? 1 : 0),
-            no: (Number(safe.no) || 0) + (choice === "no" ? 1 : 0)
+            yes: currentYes + (choice === "yes" ? 1 : 0),
+            no: currentNo + (choice === "no" ? 1 : 0)
           };
         });
         if (!countResult.committed) throw new Error("تعذر تحديث عدّاد التصويت.");
