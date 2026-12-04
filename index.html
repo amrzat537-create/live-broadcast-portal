@@ -687,6 +687,20 @@
         <input type="text" id="judge-name-input" class="input-field" style="text-align:center;" placeholder="اكتب اسمك هنا..." maxlength="30" />
         <div id="name-error" class="error-msg"></div>
         <button class="btn btn-yes btn-full" onclick="enterSite()">متابعة</button>
+        <button class="btn btn-no btn-full" style="margin-top:10px;" onclick="goToAdminLogin()">دخول غرفة التحكم</button>
+      </div>
+    </section>
+
+    <!-- SCREEN 2B: Admin Login -->
+    <section id="screen-admin-login" class="screen">
+      <div class="card">
+        <h2 class="gate-title" style="font-size:1.35rem;">دخول غرفة التحكم</h2>
+        <p class="gate-sub">هذه المنطقة مخصصة لإدارة البث فقط.</p>
+        <input type="email" id="admin-email" class="input-field" style="text-align:center; direction:ltr;" placeholder="البريد الإلكتروني" autocomplete="username" />
+        <input type="password" id="admin-password" class="input-field" style="text-align:center; direction:ltr; margin-top:12px;" placeholder="كلمة المرور" autocomplete="current-password" />
+        <div id="admin-login-error" class="error-msg"></div>
+        <button class="btn btn-yes btn-full" onclick="loginAdmin()">تسجيل الدخول</button>
+        <button class="btn btn-no btn-full" style="margin-top:10px;" onclick="switchScreen('screen-name')">العودة</button>
       </div>
     </section>
 
@@ -742,7 +756,7 @@
           <div class="vote-recorded-note" id="vote-feedback">
             تم تسجيل حكمك في السجل. ترقّب الإشارة القادمة.
           </div>
-          <button type="button" class="logout-btn" style="margin-top:12px;" onclick="allowRechoose()">تغيير الاختيار</button>
+          <div class="vote-recorded-note" style="margin-top:10px;">لا يمكن تغيير الحكم بعد تسجيله في هذه الجولة.</div>
         </div>
       </div>
 
@@ -833,153 +847,163 @@
     </section>
   </div>
 
-  <script>
-    const FIREBASE_DB_URL = "https://live-broadcast-novel-default-rtdb.firebaseio.com";
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
+    import {
+      getAuth, setPersistence, browserLocalPersistence,
+      signInAnonymously, signInWithEmailAndPassword, signOut
+    } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
+    import {
+      getDatabase, ref, get, set, runTransaction
+    } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-database.js";
 
-    // الكلمات السرية التي تفتح لوحة التحكم عند كتابتها في خانة الاسم
-    const SECRET_ADMIN_CODES = ["صاحب_التصويت", "admin_amr"];
+    const firebaseConfig = {
+      apiKey: "AIzaSyBfHh565NoHbOSYMhkgBbGpdor2ES2gLnQ",
+      authDomain: "live-broadcast-novel.firebaseapp.com",
+      databaseURL: "https://live-broadcast-novel-default-rtdb.firebaseio.com",
+      projectId: "live-broadcast-novel",
+      storageBucket: "live-broadcast-novel.firebasestorage.app",
+      messagingSenderId: "617419563409",
+      appId: "1:617419563409:web:34af5d7af62fc1eee2ba30",
+      measurementId: "G-MZ65ZCVSY3"
+    };
 
-    // الحالة الافتراضية للموقع
+    const ADMIN_UID = "5MwflBIQRgYPo2xGdSmfQ4jjTXm2";
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getDatabase(app);
+    const persistenceReady = setPersistence(auth, browserLocalPersistence);
+
     let siteState = {
       question: "هل ترى أن العدالة الحقيقية تتحقق حين يعجز القانون؟",
       countdownTitle: "الوقت المتبقي حتى لحظة الكشف الكبرى — 1 يناير 2027 (7:00 م)",
       targetISO: "2027-01-01T19:00",
+      pollId: "poll_1",
       yesCount: 0,
       noCount: 0,
-      pollId: "poll_1",
       votesLog: []
     };
-
     let judgeName = "";
     let isSubmittingVote = false;
-    const isFirebaseConfigured = FIREBASE_DB_URL && !FIREBASE_DB_URL.includes("PUT_YOUR_FIREBASE_URL");
+    let myVoteChoice = null;
+    let isPreview = false;
 
-    if (isFirebaseConfigured) {
-      const badge = document.getElementById("db-badge");
-      badge.textContent = "متصل بـ Firebase (مباشر)";
-      badge.classList.add("connected");
+    function normalizeLogs(raw) {
+      if (!raw || typeof raw !== "object") return [];
+      return Object.entries(raw).map(([uid, vote]) => ({ ...vote, uid }));
     }
 
-    function normalizeLogs(rawLogs) {
-      if (Array.isArray(rawLogs)) return rawLogs.filter(Boolean);
-      if (rawLogs && typeof rawLogs === "object") return Object.values(rawLogs).filter(Boolean);
-      return [];
+    function updateConnectionBadge(connected) {
+      const badge = document.getElementById("db-badge");
+      if (!badge) return;
+      badge.textContent = connected ? "متصل بقاعدة البيانات" : "تعذر الاتصال";
+      badge.classList.toggle("connected", Boolean(connected));
+    }
+
+    async function ensureAnonymousUser() {
+      await persistenceReady;
+      if (auth.currentUser?.uid === ADMIN_UID) await signOut(auth);
+      if (!auth.currentUser) await signInAnonymously(auth);
+      if (!auth.currentUser || auth.currentUser.uid === ADMIN_UID) {
+        throw new Error("تعذر إنشاء جلسة التصويت المجهولة.");
+      }
+      return auth.currentUser;
     }
 
     async function loadSiteData() {
-      let loadedFromCloud = false;
-      if (isFirebaseConfigured) {
-        try {
-          const controller = new AbortController();
-          const timeoutId = setTimeout(() => controller.abort(), 3500);
-          const res = await fetch(`${FIREBASE_DB_URL}/liveBroadcastState.json?t=${Date.now()}`, {
-            cache: "no-store",
-            signal: controller.signal
-          });
-          clearTimeout(timeoutId);
-          if (!res.ok) {
-            throw new Error("HTTP " + res.status);
-          }
-          const data = await res.json();
-          if (data && typeof data === "object") {
-            siteState = {
-              ...siteState,
-              ...data,
-              yesCount: Number(data.yesCount) || 0,
-              noCount: Number(data.noCount) || 0,
-              votesLog: normalizeLogs(data.votesLog)
-            };
-            loadedFromCloud = true;
-          }
-        } catch (err) {
-          console.warn("Firebase load fallback:", err);
+      try {
+        await persistenceReady;
+        const settingsSnap = await get(ref(db, "publicSettings"));
+        if (settingsSnap.exists()) {
+          const data = settingsSnap.val() || {};
+          siteState = {
+            ...siteState,
+            question: typeof data.question === "string" ? data.question : siteState.question,
+            countdownTitle: typeof data.countdownTitle === "string" ? data.countdownTitle : siteState.countdownTitle,
+            targetISO: typeof data.targetISO === "string" ? data.targetISO : siteState.targetISO,
+            pollId: typeof data.pollId === "string" ? data.pollId : siteState.pollId
+          };
         }
-      }
 
-      if (!loadedFromCloud) {
-        try {
-          const saved = localStorage.getItem("liveBroadcastState");
-          if (saved) {
-            const parsed = JSON.parse(saved);
-            siteState = {
-              ...siteState,
-              ...parsed,
-              votesLog: normalizeLogs(parsed.votesLog)
-            };
-          }
-        } catch (e) {}
+        const countsSnap = await get(ref(db, `publicCounts/${siteState.pollId}`));
+        const counts = countsSnap.exists() ? countsSnap.val() : {};
+        siteState.yesCount = Number(counts.yes) || 0;
+        siteState.noCount = Number(counts.no) || 0;
+
+        const currentUser = auth.currentUser;
+        const isAdmin = currentUser?.uid === ADMIN_UID;
+        siteState.votesLog = [];
+        myVoteChoice = null;
+        if (isAdmin) {
+          const votesSnap = await get(ref(db, `votes/${siteState.pollId}`));
+          siteState.votesLog = normalizeLogs(votesSnap.exists() ? votesSnap.val() : {});
+        } else if (currentUser) {
+          const ownVoteSnap = await get(ref(db, `votes/${siteState.pollId}/${currentUser.uid}`));
+          myVoteChoice = ownVoteSnap.exists() ? ownVoteSnap.val().choice : null;
+        }
+        updateConnectionBadge(true);
+      } catch (err) {
+        console.error("Firebase read error:", err);
+        updateConnectionBadge(false);
+        const error = document.getElementById("vote-error");
+        if (error) error.textContent = "تعذر الاتصال بقاعدة البيانات. حاول تحديث الصفحة بعد قليل.";
       }
       applyStateToUI();
     }
 
-    async function syncToFirebase() {
-      try {
-        localStorage.setItem("liveBroadcastState", JSON.stringify(siteState));
-      } catch (e) {}
-
-      if (isFirebaseConfigured) {
-        const res = await fetch(`${FIREBASE_DB_URL}/liveBroadcastState.json`, {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(siteState)
-        });
-        if (!res.ok) {
-          const errText = await res.text().catch(() => "");
-          throw new Error(`HTTP ${res.status} ${errText}`);
-        }
+    async function saveSettingsToCloud() {
+      if (!auth.currentUser || auth.currentUser.uid !== ADMIN_UID) {
+        throw new Error("يجب تسجيل الدخول بحساب المدير أولًا.");
       }
+      const settings = {
+        question: siteState.question,
+        countdownTitle: siteState.countdownTitle,
+        targetISO: siteState.targetISO,
+        pollId: siteState.pollId,
+        updatedAt: Date.now()
+      };
+      await set(ref(db, "publicSettings"), settings);
     }
 
     function renderVotesLog() {
       const listEl = document.getElementById("admin-votes-list");
       const totalEl = document.getElementById("votes-log-total");
-      const logs = normalizeLogs(siteState.votesLog);
-
+      const logs = siteState.votesLog || [];
       totalEl.textContent = `${logs.length} صوت`;
-
-      if (logs.length === 0) {
+      if (!logs.length) {
         listEl.innerHTML = `<div style="color:var(--text-muted); font-size:0.84rem; text-align:center; padding:10px 0;">لا توجد أصوات مسجلة بعد.</div>`;
         return;
       }
-
-      listEl.innerHTML = logs.slice().reverse().map(item => {
+      listEl.innerHTML = logs.slice().sort((a,b) => (b.createdAt || 0) - (a.createdAt || 0)).map(item => {
         const isYes = item.choice === "yes";
         const badgeClass = isYes ? "vote-choice-yes" : "vote-choice-no";
         const badgeText = isYes ? "{ نعم }" : "{ لا }";
-        return `
-          <div class="vote-item">
-            <div>
-              <strong>${escapeHTML(item.judge || "مجهول")}</strong>
-              <span class="vote-time"> • ${escapeHTML(item.time || "")}</span>
-            </div>
-            <span class="${badgeClass}">${badgeText}</span>
-          </div>
-        `;
+        const time = item.createdAt ? new Date(item.createdAt).toLocaleString("ar-EG") : "";
+        return `<div class="vote-item"><div><strong>${escapeHTML(item.judge || "مجهول")}</strong><span class="vote-time"> • ${escapeHTML(time)}</span></div><span class="${badgeClass}">${badgeText}</span></div>`;
       }).join("");
     }
 
     function escapeHTML(str) {
-      return String(str).replace(/[&<>"']/g, m => ({
-        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
-      }[m]));
+      return String(str).replace(/[&<>"']/g, m => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m]));
     }
 
     function applyStateToUI() {
       document.getElementById("poll-question").textContent = siteState.question;
       document.getElementById("countdown-heading").textContent = siteState.countdownTitle;
-
       document.getElementById("admin-question-input").value = siteState.question;
       document.getElementById("admin-countdown-title").value = siteState.countdownTitle;
       document.getElementById("admin-target-datetime").value = siteState.targetISO;
       document.getElementById("admin-yes-count").textContent = siteState.yesCount;
       document.getElementById("admin-no-count").textContent = siteState.noCount;
-      renderVotesLog();
-
-      const voteKey = "voted_" + siteState.pollId + "_" + (judgeName || "guest");
-      const votedChoice = judgeName ? localStorage.getItem(voteKey) : null;
-      if (votedChoice && judgeName) {
-        showResultsUI(votedChoice);
-      } else {
+      if (auth.currentUser?.uid === ADMIN_UID) renderVotesLog();
+      else {
+        const listEl = document.getElementById("admin-votes-list");
+        const totalEl = document.getElementById("votes-log-total");
+        if (listEl) listEl.innerHTML = "";
+        if (totalEl) totalEl.textContent = "—";
+      }
+      if (myVoteChoice) showResultsUI(myVoteChoice);
+      else {
         document.getElementById("vote-buttons").style.display = "grid";
         document.getElementById("vote-results").classList.remove("show");
       }
@@ -990,52 +1014,76 @@
       document.getElementById(screenId).classList.add("active");
     }
 
-    function showRefusal() {
-      document.getElementById("refusal-box").style.display = "block";
-    }
+    function showRefusal() { document.getElementById("refusal-box").style.display = "block"; }
 
     function goToNameScreen() {
       switchScreen("screen-name");
       setTimeout(() => document.getElementById("judge-name-input").focus(), 150);
     }
 
-    function logoutSession() {
+    function goToAdminLogin() {
+      document.getElementById("admin-login-error").textContent = "";
+      switchScreen("screen-admin-login");
+    }
+
+    async function logoutSession() {
       judgeName = "";
+      isPreview = false;
+      if (auth.currentUser?.uid === ADMIN_UID) await signOut(auth);
       document.getElementById("display-judge-name").textContent = "—";
       document.getElementById("judge-name-input").value = "";
       document.getElementById("name-error").textContent = "";
       document.getElementById("vote-error").textContent = "";
       document.getElementById("vote-buttons").style.display = "grid";
       document.getElementById("vote-results").classList.remove("show");
-      switchScreen("screen-name");
-      setTimeout(() => document.getElementById("judge-name-input").focus(), 150);
+      goToNameScreen();
     }
 
-    document.getElementById("judge-name-input").addEventListener("keypress", function(e) {
-      if (e.key === "Enter") enterSite();
-    });
+    async function loginAdmin() {
+      const email = document.getElementById("admin-email").value.trim();
+      const password = document.getElementById("admin-password").value;
+      const errorEl = document.getElementById("admin-login-error");
+      errorEl.textContent = "";
+      if (!email || !password) { errorEl.textContent = "أدخل البريد الإلكتروني وكلمة المرور."; return; }
+      try {
+        await persistenceReady;
+        let user = auth.currentUser;
+        if (user?.uid !== ADMIN_UID) {
+          if (user) await signOut(auth);
+          const credential = await signInWithEmailAndPassword(auth, email, password);
+          user = credential.user;
+        }
+        if (user.uid !== ADMIN_UID) {
+          await signOut(auth);
+          throw new Error("هذا الحساب لا يملك صلاحية غرفة التحكم.");
+        }
+        judgeName = "المدير";
+        isPreview = false;
+        await loadSiteData();
+        switchScreen("screen-admin");
+      } catch (err) {
+        console.error("Admin login error:", err);
+        errorEl.textContent = err.message || "تعذر تسجيل الدخول. راجع بيانات الحساب.";
+      }
+    }
 
     async function enterSite() {
       const input = document.getElementById("judge-name-input").value.trim();
       const errorEl = document.getElementById("name-error");
-      if (!input) {
-        errorEl.textContent = "يجب إدخال اسمك للمتابعة إلى قاعة الحكم.";
-        return;
-      }
+      if (!input) { errorEl.textContent = "يجب إدخال اسمك للمتابعة إلى قاعة الحكم."; return; }
+      if (input.length > 30) { errorEl.textContent = "الاسم يجب ألا يتجاوز 30 حرفًا."; return; }
       errorEl.textContent = "";
       document.getElementById("vote-error").textContent = "";
-
-      if (SECRET_ADMIN_CODES.includes(input)) {
+      try {
+        await ensureAnonymousUser();
+        judgeName = input;
+        isPreview = false;
+        document.getElementById("display-judge-name").textContent = judgeName;
         await loadSiteData();
-        switchScreen("screen-admin");
-        return;
+        switchScreen("screen-main");
+      } catch (err) {
+        errorEl.textContent = "تعذر بدء جلسة التصويت: " + (err.message || "تحقق من الاتصال.");
       }
-
-      judgeName = input;
-      document.getElementById("display-judge-name").textContent = judgeName;
-      applyStateToUI();
-      switchScreen("screen-main");
-      await loadSiteData();
     }
 
     function setVoteButtonsDisabled(disabled) {
@@ -1045,52 +1093,46 @@
 
     async function castVote(choice) {
       if (isSubmittingVote) return;
+      if (isPreview) { document.getElementById("vote-error").textContent = "المعاينة لا تسمح بتسجيل الأصوات."; return; }
+      if (choice !== "yes" && choice !== "no") return;
       isSubmittingVote = true;
       setVoteButtonsDisabled(true);
       const voteErrorEl = document.getElementById("vote-error");
       voteErrorEl.textContent = "";
-
       try {
-        if (choice === "yes") siteState.yesCount = (Number(siteState.yesCount) || 0) + 1;
-        else siteState.noCount = (Number(siteState.noCount) || 0) + 1;
-
-        const logs = normalizeLogs(siteState.votesLog);
-        const nowTime = new Date().toLocaleTimeString("ar-EG", { hour: "2-digit", minute: "2-digit" });
-        logs.push({
-          judge: judgeName || "قاضي",
-          choice: choice,
-          time: nowTime
-        });
-        siteState.votesLog = logs;
-
-        try {
-          localStorage.setItem("voted_" + siteState.pollId + "_" + (judgeName || "guest"), choice);
-          localStorage.setItem("liveBroadcastState", JSON.stringify(siteState));
-        } catch (e) {}
-
-        showResultsUI(choice);
-
-        if (isFirebaseConfigured) {
-          await syncToFirebase();
+        const user = await ensureAnonymousUser();
+        const voteRef = ref(db, `votes/${siteState.pollId}/${user.uid}`);
+        const existing = await get(voteRef);
+        if (existing.exists()) {
+          myVoteChoice = existing.val().choice;
+          await loadSiteData();
+          voteErrorEl.textContent = "سبق تسجيل صوتك في هذه الجولة.";
+          return;
         }
+        await set(voteRef, {
+          judge: judgeName,
+          choice,
+          createdAt: Date.now()
+        });
+        const countsRef = ref(db, `publicCounts/${siteState.pollId}`);
+        const countResult = await runTransaction(countsRef, current => {
+          const safe = current && typeof current === "object" ? current : {};
+          return {
+            yes: (Number(safe.yes) || 0) + (choice === "yes" ? 1 : 0),
+            no: (Number(safe.no) || 0) + (choice === "no" ? 1 : 0)
+          };
+        });
+        if (!countResult.committed) throw new Error("تعذر تحديث عدّاد التصويت.");
+        myVoteChoice = choice;
+        await loadSiteData();
+        showResultsUI(choice);
       } catch (err) {
-        console.warn("Firebase sync warning:", err);
-        voteErrorEl.textContent = "تم حفظ صوتك محليًا، ولم يتم التحديث السحابي (" + (err && err.message ? err.message : "تحقق من Rules ورابط Firebase") + ").";
+        console.error("Vote write error:", err);
+        voteErrorEl.textContent = "لم يتم تسجيل الصوت. قد تكون صوّت بالفعل أو تعذر الاتصال. " + (err.code || "");
       } finally {
         isSubmittingVote = false;
         setVoteButtonsDisabled(false);
       }
-    }
-
-    function allowRechoose() {
-      try {
-        localStorage.removeItem("voted_" + siteState.pollId + "_" + (judgeName || "guest"));
-        localStorage.removeItem("voted_" + siteState.pollId);
-      } catch (e) {}
-      document.getElementById("vote-error").textContent = "";
-      document.getElementById("vote-results").classList.remove("show");
-      document.getElementById("vote-buttons").style.display = "grid";
-      setVoteButtonsDisabled(false);
     }
 
     function showResultsUI(choice) {
@@ -1098,69 +1140,61 @@
       const noVal = Number(siteState.noCount) || 0;
       const total = yesVal + noVal;
       const yesPct = total === 0 ? 0 : Math.round((yesVal / total) * 100);
-      const noPct = total === 0 ? 0 : (100 - yesPct);
-
+      const noPct = total === 0 ? 0 : 100 - yesPct;
       document.getElementById("vote-buttons").style.display = "none";
-      const resultsBox = document.getElementById("vote-results");
-      resultsBox.classList.add("show");
-
+      document.getElementById("vote-results").classList.add("show");
       document.getElementById("yes-percent").textContent = yesPct + "%";
       document.getElementById("no-percent").textContent = noPct + "%";
-
       setTimeout(() => {
         document.getElementById("yes-bar").style.width = yesPct + "%";
         document.getElementById("no-bar").style.width = noPct + "%";
       }, 60);
-
       const choiceLabel = choice === "yes" ? "{ نعم }" : "{ لا }";
-      document.getElementById("vote-feedback").textContent =
-        `أيها القاضي ${judgeName}، تم توثيق اختيارك ${choiceLabel} ضمن ${total.toLocaleString("ar-EG")} صوت مسجل حتى الآن.`;
+      document.getElementById("vote-feedback").textContent = `أيها القاضي ${judgeName}، تم توثيق اختيارك ${choiceLabel} ضمن ${total.toLocaleString("ar-EG")} صوت مسجل حتى الآن.`;
     }
 
     async function saveAdminSettings() {
       const newQ = document.getElementById("admin-question-input").value.trim();
       const newTitle = document.getElementById("admin-countdown-title").value.trim();
       const newTime = document.getElementById("admin-target-datetime").value;
-
-      if (newQ) {
-        if (newQ !== siteState.question) {
-          siteState.pollId = "poll_" + Date.now();
-        }
-        siteState.question = newQ;
-      }
-      if (newTitle) siteState.countdownTitle = newTitle;
-      if (newTime) siteState.targetISO = newTime;
-
+      if (!newQ || !newTitle || !newTime) { showToast("أكمل السؤال والعنوان والموعد قبل الحفظ.", true); return; }
+      if (newQ !== siteState.question) siteState.pollId = "poll_" + Date.now();
+      siteState.question = newQ;
+      siteState.countdownTitle = newTitle;
+      siteState.targetISO = newTime;
       try {
-        await syncToFirebase();
-        applyStateToUI();
+        await saveSettingsToCloud();
+        await loadSiteData();
         showToast("تم حفظ التعديلات ونشرها للجميع بنجاح!", false);
       } catch (err) {
         console.error("Save error:", err);
-        showToast("تعذر الحفظ السحابي، تأكد من صلاحيات Firebase.", true);
+        showToast("تعذر الحفظ. تأكد من تسجيل دخول المدير وقواعد Firebase.", true);
       }
     }
 
     async function resetVotes() {
-      siteState.yesCount = 0;
-      siteState.noCount = 0;
-      siteState.votesLog = [];
       siteState.pollId = "poll_" + Date.now();
       try {
-        await syncToFirebase();
-        applyStateToUI();
-        showToast("تم تصفير الأصوات ومسح السجل لبدء جولة جديدة.", false);
+        await saveSettingsToCloud();
+        myVoteChoice = null;
+        await loadSiteData();
+        showToast("بدأت جولة جديدة، والنتائج المعروضة أصبحت صفرًا.", false);
       } catch (err) {
         console.error("Reset error:", err);
-        showToast("تعذر التصفير على السحابة، تحقق من صلاحيات Firebase.", true);
+        showToast("تعذر بدء جولة جديدة. تحقق من صلاحيات المدير.", true);
       }
     }
 
-    function previewAsVisitor() {
-      judgeName = "عمرو (معاينة)";
-      document.getElementById("display-judge-name").textContent = judgeName;
-      applyStateToUI();
-      switchScreen("screen-main");
+    async function previewAsVisitor() {
+      try {
+        await ensureAnonymousUser();
+        judgeName = "معاينة";
+        isPreview = true;
+        document.getElementById("display-judge-name").textContent = judgeName;
+        myVoteChoice = null;
+        await loadSiteData();
+        switchScreen("screen-main");
+      } catch (err) { showToast("تعذرت المعاينة: " + err.message, true); }
     }
 
     function showToast(msg, isError) {
@@ -1173,27 +1207,29 @@
 
     function updateCountdown() {
       const targetTime = new Date(siteState.targetISO).getTime();
-      const now = new Date().getTime();
-      const diff = targetTime - now;
-
+      const diff = targetTime - Date.now();
       if (isNaN(targetTime) || diff <= 0) {
-        document.getElementById("days").textContent = "00";
-        document.getElementById("hours").textContent = "00";
-        document.getElementById("minutes").textContent = "00";
-        document.getElementById("seconds").textContent = "00";
+        ["days","hours","minutes","seconds"].forEach(id => document.getElementById(id).textContent = "00");
         return;
       }
-
-      const days = Math.floor(diff / (1000 * 60 * 60 * 24));
-      const hours = Math.floor((diff % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
-      const minutes = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
-      const seconds = Math.floor((diff % (1000 * 60)) / 1000);
-
+      const days = Math.floor(diff / 86400000);
+      const hours = Math.floor((diff % 86400000) / 3600000);
+      const minutes = Math.floor((diff % 3600000) / 60000);
+      const seconds = Math.floor((diff % 60000) / 1000);
       document.getElementById("days").textContent = String(days).padStart(2, "0");
       document.getElementById("hours").textContent = String(hours).padStart(2, "0");
       document.getElementById("minutes").textContent = String(minutes).padStart(2, "0");
       document.getElementById("seconds").textContent = String(seconds).padStart(2, "0");
     }
+
+    document.getElementById("judge-name-input").addEventListener("keydown", e => { if (e.key === "Enter") enterSite(); });
+    document.getElementById("admin-password").addEventListener("keydown", e => { if (e.key === "Enter") loginAdmin(); });
+
+    Object.assign(window, {
+      enterSite, goToAdminLogin, loginAdmin, switchScreen, logoutSession,
+      castVote, saveAdminSettings, resetVotes, previewAsVisitor,
+      showRefusal, goToNameScreen
+    });
 
     loadSiteData();
     updateCountdown();
